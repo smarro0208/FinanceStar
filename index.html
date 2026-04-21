@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RiskScope • Calculadora de Riesgo de Inversiones</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>📊 RiskScope</h1>
+  <p>Calculadora profesional de riesgo con datos del mercado y análisis geopolítico</p>
+  <div class="market-ticker" id="market-ticker">
+    <span class="pulse"></span>
+    <span id="market-status">Conectando con el mercado...</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-tab="evaluador">🎯 Evaluador</button>
+  <button class="tab" data-tab="perfil">👤 Mi Perfil</button>
+  <button class="tab" data-tab="volatilidad">📈 Volatilidad</button>
+  <button class="tab" data-tab="diversificacion">🧺 Portafolio</button>
+  <button class="tab" data-tab="escenarios">🔮 Escenarios</button>
+  <button class="tab" data-tab="geopolitica">🌍 Geopolítica</button>
+  <button class="tab" data-tab="puntaje">⭐ Puntaje</button>
+</div>
+
+<!-- ==================== EVALUADOR (NUEVO TAB PRINCIPAL) ==================== -->
+<div class="panel active" id="evaluador">
+  <h2>🎯 Evaluador de Acciones en Tiempo Real</h2>
+  <p class="subtitle">Cada acción recibe un puntaje de 1 a 100 que evalúa qué tan favorable es invertir <em>ahora mismo</em>, combinando datos del mercado y contexto geopolítico.</p>
+
+  <div class="info-box">
+    <strong>Cómo leer el puntaje:</strong>
+    <span class="badge badge-low">60-100: Favorable</span>
+    <span class="badge badge-med">45-59: Neutral</span>
+    <span class="badge badge-high">&lt;45: Desfavorable</span>
+    <br><small>El puntaje considera: momentum reciente (1M, 3M), volatilidad, posición vs máximos/mínimos de 52 semanas, tendencia de largo plazo (MA200) y la salud geopolítica del sector según los conflictos activos.</small>
+  </div>
+
+  <div id="screener-status" class="screener-status"></div>
+
+  <div class="filters-bar">
+    <div class="filter-group">
+      <label>🔍 Buscar</label>
+      <input type="text" id="filter-search" placeholder="Ticker o nombre..." oninput="aplicarFiltros()">
+    </div>
+    <div class="filter-group">
+      <label>🏭 Sector</label>
+      <select id="filter-sector" onchange="aplicarFiltros()">
+        <option value="all">Todos los sectores</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>↕️ Ordenar por</label>
+      <select id="filter-sort" onchange="aplicarFiltros()">
+        <option value="score">Puntaje</option>
+        <option value="chg1D">Cambio 1 día</option>
+        <option value="chg1W">Cambio 1 semana</option>
+        <option value="chg1M">Cambio 1 mes</option>
+        <option value="chg3M">Cambio 3 meses</option>
+        <option value="chg1Y">Cambio 1 año</option>
+        <option value="volatility">Volatilidad</option>
+        <option value="price">Precio</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>⬇️ Dirección</label>
+      <select id="filter-dir" onchange="aplicarFiltros()">
+        <option value="desc">Mayor a menor</option>
+        <option value="asc">Menor a mayor</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>⭐ Puntaje mínimo: <span id="minscore-val">0</span></label>
+      <input type="range" id="filter-minscore" min="0" max="90" step="5" value="0"
+             oninput="document.getElementById('minscore-val').textContent = this.value; aplicarFiltros();">
+    </div>
+    <div class="filter-group" style="justify-content:flex-end;">
+      <button class="secondary" onclick="limpiarFiltros()">🧹 Limpiar</button>
+      <button class="btn-primary" onclick="refrescarScreener()" style="margin-left:8px;">🔄 Refrescar</button>
+    </div>
+  </div>
+
+  <div class="screener-table-wrap">
+    <table class="screener-table">
+      <thead>
+        <tr>
+          <th>Ticker</th>
+          <th>Nombre</th>
+          <th>Sector</th>
+          <th>Precio</th>
+          <th>1D</th>
+          <th>1M</th>
+          <th>1A</th>
+          <th>Tendencia</th>
+          <th>Puntaje</th>
+        </tr>
+      </thead>
+      <tbody id="screener-tbody"></tbody>
+    </table>
+  </div>
+
+  <p style="margin-top:14px;font-size:0.85em;color:var(--text-muted);text-align:center;">
+    💡 Haz clic en cualquier fila para ver el desglose completo del puntaje
+  </p>
+</div>
+
+<!-- ==================== MODAL DE DETALLE ==================== -->
+<div id="stock-detail-modal" class="modal hidden">
+  <div class="modal-content">
+    <button class="modal-close" onclick="cerrarDetalle()">✕</button>
+    <div id="stock-detail-content"></div>
+  </div>
+</div>
+
+<!-- ==================== PERFIL DE RIESGO ==================== -->
+<div class="panel" id="perfil">
+  <h2>🎯 Perfil de Riesgo Personal</h2>
+  <p class="subtitle">Responde estas preguntas para conocer tu tolerancia al riesgo.</p>
+  <div class="info-box">
+    <strong>¿Por qué importa?</strong> Tu perfil determina qué tipo de inversiones son adecuadas para ti. Un perfil conservador debe evitar inversiones muy volátiles.
+  </div>
+  <div id="quiz-container"></div>
+  <button class="btn-primary" onclick="calcularPerfil()">Calcular mi perfil</button>
+  <div id="perfil-result" class="result-card hidden">
+    <h3>Tu perfil de riesgo</h3>
+    <div id="perfil-content"></div>
+  </div>
+</div>
+
+<!-- ==================== VOLATILIDAD ==================== -->
+<div class="panel" id="volatilidad">
+  <h2>📈 Calculadora de Volatilidad</h2>
+  <p class="subtitle">La volatilidad mide cuánto fluctúa el precio de un activo. A mayor volatilidad, mayor riesgo.</p>
+  <div class="info-box">
+    <strong>Referencia rápida:</strong>
+    <span class="badge badge-low">Baja &lt;10%</span>
+    <span class="badge badge-med">Media 10-25%</span>
+    <span class="badge badge-high">Alta &gt;25%</span>
+  </div>
+
+  <div class="preload-section">
+    <h4>🔍 Buscar datos reales del mercado:</h4>
+    <div class="flex flex-wrap" style="gap:8px;margin-bottom:10px;">
+      <input type="text" id="search-input" placeholder="Ej: AAPL, SPY, TSLA, bitcoin, WALMEX.MX" style="flex:1;min-width:200px;margin-bottom:0;">
+      <select id="search-type" style="width:auto;margin-bottom:0;">
+        <option value="stock">📈 Acción/ETF</option>
+        <option value="crypto">₿ Cripto</option>
+      </select>
+      <button class="btn-primary" onclick="buscarEnVivo()" style="margin-bottom:0;">Buscar</button>
+    </div>
+    <div id="search-status" style="font-size:0.88em;color:var(--text-muted);min-height:20px;"></div>
+  </div>
+
+  <div class="preload-section">
+    <h4>O usa ejemplos precargados:</h4>
+    <button class="secondary" onclick="cargarEjemplo('sp500')">S&P 500</button>
+    <button class="secondary" onclick="cargarEjemplo('apple')">Apple</button>
+    <button class="secondary" onclick="cargarEjemplo('tesla')">Tesla</button>
+    <button class="secondary" onclick="cargarEjemplo('bonos')">Bonos</button>
+    <button class="secondary" onclick="cargarEjemplo('bitcoin')">Bitcoin</button>
+    <button class="secondary" onclick="cargarEjemplo('oro')">Oro</button>
+  </div>
+
+  <div class="grid-2">
+    <div>
+      <label>Nombre del activo</label>
+      <input type="text" id="vol-nombre" placeholder="Ej: Mi acción favorita">
+    </div>
+    <div>
+      <label>Rendimientos mensuales (%)</label>
+      <input type="text" id="vol-datos" placeholder="2.5, -1.2, 3.8, ...">
+    </div>
+  </div>
+
+  <button class="btn-primary" onclick="calcularVolatilidad()">Calcular volatilidad</button>
+
+  <div id="vol-result" class="hidden mt-20">
+    <div class="grid-4" id="vol-stats"></div>
+    <div id="asset-info-container"></div>
+    <div class="grid-2 mt-20">
+      <div class="chart-container small">
+        <canvas id="price-chart"></canvas>
+      </div>
+      <div class="chart-container small">
+        <canvas id="histogram-chart"></canvas>
+      </div>
+    </div>
+    <div class="result-card">
+      <h3>Detalles y diagnóstico</h3>
+      <div id="vol-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== DIVERSIFICACIÓN ==================== -->
+<div class="panel" id="diversificacion">
+  <h2>🧺 Análisis de Portafolio</h2>
+  <p class="subtitle">La diversificación reduce el riesgo al repartir tu dinero entre diferentes tipos de activos.</p>
+  <div class="info-box">
+    <strong>Regla de oro:</strong> No pongas más del 10-15% en un solo activo individual (excepto ETFs amplios).
+  </div>
+
+  <div class="preload-section">
+    <h4>Cargar ejemplos de portafolio:</h4>
+    <button class="secondary" onclick="cargarPortafolio('conservador')">Conservador</button>
+    <button class="secondary" onclick="cargarPortafolio('balanceado')">Balanceado</button>
+    <button class="secondary" onclick="cargarPortafolio('agresivo')">Agresivo</button>
+    <button class="secondary" onclick="cargarPortafolio('concentrado')">Concentrado</button>
+  </div>
+
+  <div id="portfolio-list"></div>
+  <button class="secondary" onclick="agregarActivo()">+ Agregar activo</button>
+  <button class="btn-primary" onclick="analizarPortafolio()" style="margin-left:10px;">Analizar portafolio</button>
+
+  <div id="div-result" class="hidden mt-20">
+    <div class="grid-4" id="div-stats"></div>
+    <div class="grid-2 mt-20">
+      <div class="chart-container small">
+        <canvas id="pie-chart"></canvas>
+      </div>
+      <div class="chart-container small">
+        <canvas id="sector-chart"></canvas>
+      </div>
+    </div>
+    <div class="result-card">
+      <h3>Diagnóstico</h3>
+      <div id="div-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== ESCENARIOS ==================== -->
+<div class="panel" id="escenarios">
+  <h2>🔮 Simulador de Escenarios</h2>
+  <p class="subtitle">Simula cómo podría evolucionar tu inversión en diferentes escenarios del mercado.</p>
+
+  <div class="grid-3">
+    <div>
+      <label>Monto inicial ($)</label>
+      <input type="number" id="esc-monto" value="10000" min="0">
+    </div>
+    <div>
+      <label>Aporte mensual ($)</label>
+      <input type="number" id="esc-aporte" value="200" min="0">
+    </div>
+    <div>
+      <label>Años</label>
+      <input type="number" id="esc-anios" value="10" min="1" max="50">
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <div>
+      <label>Pesimista (% anual)</label>
+      <input type="number" id="esc-pes" value="2" step="0.1">
+    </div>
+    <div>
+      <label>Realista (% anual)</label>
+      <input type="number" id="esc-real" value="7" step="0.1">
+    </div>
+    <div>
+      <label>Optimista (% anual)</label>
+      <input type="number" id="esc-opt" value="12" step="0.1">
+    </div>
+  </div>
+
+  <div class="preload-section">
+    <h4>Valores históricos de referencia:</h4>
+    <button class="secondary" onclick="cargarEscenario('bonos')">Bonos</button>
+    <button class="secondary" onclick="cargarEscenario('sp500')">S&P 500</button>
+    <button class="secondary" onclick="cargarEscenario('tech')">Tech Stocks</button>
+  </div>
+
+  <button class="btn-primary" onclick="simularEscenarios()">Simular</button>
+
+  <div id="esc-result" class="hidden mt-20">
+    <div class="grid-4" id="esc-stats"></div>
+    <div class="chart-container mt-20">
+      <canvas id="scenario-chart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== GEOPOLÍTICA ==================== -->
+<div class="panel" id="geopolitica">
+  <h2>🌍 Análisis de Riesgo Geopolítico</h2>
+  <p class="subtitle">Descubre cómo los conflictos y tensiones globales afectan a tu portafolio.</p>
+  <div class="info-box">
+    <strong>Cómo funciona:</strong> La app consulta el sector y país de cada acción de tu portafolio, luego cruza esa información con una base de datos de conflictos globales activos para calcular tu exposición.
+  </div>
+
+  <div class="preload-section">
+    <h4>📝 Ingresa los tickers de tu portafolio (separados por coma):</h4>
+    <input type="text" id="geo-tickers" placeholder="Ej: AAPL, MSFT, XOM, LMT, TSLA, SPY, WALMEX.MX" style="margin-bottom:10px;">
+    <div class="flex flex-wrap">
+      <button class="secondary" onclick="cargarTickersEjemplo('tech')">Ejemplo: Tech</button>
+      <button class="secondary" onclick="cargarTickersEjemplo('energy')">Ejemplo: Energía</button>
+      <button class="secondary" onclick="cargarTickersEjemplo('defense')">Ejemplo: Defensa</button>
+      <button class="secondary" onclick="cargarTickersEjemplo('latam')">Ejemplo: LatAm</button>
+      <button class="secondary" onclick="cargarTickersEjemplo('mixto')">Ejemplo: Mixto</button>
+    </div>
+  </div>
+
+  <button class="btn-primary" onclick="analizarGeopolitica()">🔎 Analizar exposición geopolítica</button>
+  <div id="geo-progress" style="margin-top:12px;color:var(--text-muted);font-size:0.9em;"></div>
+
+  <div id="geo-result" class="hidden mt-20">
+    <div class="grid-4" id="geo-stats"></div>
+
+    <div class="mt-20">
+      <h3>🔥 Conflictos globales activos y su impacto en tu portafolio</h3>
+      <p class="subtitle">Ordenado por tu nivel de exposición (de mayor a menor).</p>
+      <div id="risk-cards"></div>
+    </div>
+
+    <div class="mt-20">
+      <h3>🗺️ Mapa de calor: exposición por activo × conflicto</h3>
+      <p class="subtitle">Verde = beneficiado / Rojo = perjudicado / Intensidad = magnitud</p>
+      <div id="heatmap-container"></div>
+    </div>
+
+    <div class="mt-20">
+      <h3>💡 Recomendaciones</h3>
+      <div id="geo-recomendaciones" class="result-card"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PUNTAJE ==================== -->
+<div class="panel" id="puntaje">
+  <h2>⭐ Puntaje de Conveniencia</h2>
+  <p class="subtitle">Un puntaje integral (1-100) que combina tu perfil, volatilidad, diversificación, horizonte y riesgo geopolítico.</p>
+
+  <div class="grid-2">
+    <div>
+      <label>Tu perfil de riesgo</label>
+      <select id="p-perfil">
+        <option value="conservador">Conservador</option>
+        <option value="moderado" selected>Moderado</option>
+        <option value="agresivo">Agresivo</option>
+      </select>
+    </div>
+    <div>
+      <label>Volatilidad esperada (% anual)</label>
+      <input type="number" id="p-vol" value="15" step="0.1">
+    </div>
+    <div>
+      <label>Activos diferentes</label>
+      <input type="number" id="p-activos" value="5" min="1">
+    </div>
+    <div>
+      <label>Horizonte (años)</label>
+      <input type="number" id="p-horizonte" value="10" min="0">
+    </div>
+    <div>
+      <label>% de patrimonio invertido</label>
+      <input type="number" id="p-patrimonio" value="20" min="0" max="100">
+    </div>
+    <div>
+      <label>Fondo de emergencia</label>
+      <select id="p-emergencia">
+        <option value="1">6 meses o más</option>
+        <option value="0.7" selected>3-6 meses</option>
+        <option value="0.3">&lt;3 meses</option>
+        <option value="0">No tengo</option>
+      </select>
+    </div>
+    <div>
+      <label>Exposición geopolítica (de la pestaña anterior)</label>
+      <select id="p-geo">
+        <option value="0">Baja</option>
+        <option value="1" selected>Media</option>
+        <option value="2">Alta</option>
+      </select>
+    </div>
+  </div>
+
+  <button class="btn-primary" onclick="calcularPuntaje()">Calcular puntaje</button>
+
+  <div id="puntaje-result" class="hidden mt-20">
+    <div class="gauge-wrap">
+      <div class="gauge">
+        <svg viewBox="0 0 200 200">
+          <circle class="gauge-bg" cx="100" cy="100" r="85"/>
+          <circle id="gauge-fill" class="gauge-fill" cx="100" cy="100" r="85"
+            stroke-dasharray="534" stroke-dashoffset="534" stroke="#10b981"/>
+        </svg>
+        <div class="gauge-text">
+          <div class="gauge-number" id="score-num">0</div>
+          <div class="gauge-label" id="score-label">-</div>
+        </div>
+      </div>
+      <p id="score-desc" style="margin-top:16px;color:var(--text-muted);text-align:center;max-width:520px;"></p>
+    </div>
+    <div class="result-card">
+      <h3>Desglose del puntaje</h3>
+      <div id="score-breakdown"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <p>⚠️ <strong>Esta herramienta es únicamente educativa.</strong> No constituye asesoría financiera profesional.</p>
+  <p>Datos de Yahoo Finance y CoinGecko con retraso de ~15 min. Análisis geopolítico curado manualmente.</p>
+  <p>Para decisiones importantes, consulta a un asesor financiero certificado.</p>
+</footer>
+
+</div>
+
+<script src="data/geopolitical.js"></script>
+<script src="data/stocks-universe.js"></script>
+<script src="app.js"></script>
+<script src="screener.js"></script>
+</body>
+</html>

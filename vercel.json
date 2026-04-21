@@ -1,0 +1,18 @@
+{
+  "functions": {
+    "api/stock.js": {
+      "maxDuration": 10
+    },
+    "api/crypto.js": {
+      "maxDuration": 10
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, s-maxage=300, stale-while-revalidate=600" }
+      ]
+    }
+  ]
+}
